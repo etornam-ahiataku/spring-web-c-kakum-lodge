@@ -37,6 +37,29 @@ The API description is at `http://localhost:8080/swagger-ui.html`.
 | PUT | `/api/bookings/{id}` | Change a booking |
 | DELETE | `/api/bookings/{id}` | Cancel a booking |
 
+## Added: guest booking (retry-safe) and booking history
+
+| Method | Path | What it does |
+| --- | --- | --- |
+| POST | `/api/cabins/{cabinId}/bookings` | A guest books a cabin. Requires an `Idempotency-Key` header; a retry with the same key returns the original booking and never creates a second one. 201 / 400 / 404 / 409 |
+| GET | `/api/bookings/{id}/history` | Every change to a booking (created, updated, cancelled), kept even after it is cancelled |
+
+The ten endpoints above behave exactly as before.
+
+```bash
+curl -i -X POST http://localhost:8080/api/cabins/2/bookings \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: $(uuidgen)" \
+  -d '{"checkIn":"2027-01-08","checkOut":"2027-01-11","guests":3,"guestName":"Nana Asante","phone":"0277001122"}'
+```
+
+## Documents
+
+| File | What is in it |
+| --- | --- |
+| [DESIGN.md](DESIGN.md) | API design (resource model, URIs, verbs, status codes, behaviour on a repeated request), design rationale, request trace, and the test note (what is and is not covered) |
+| [docs/openapi.json](docs/openapi.json) | Snapshot of the OpenAPI description. The live one is at `/v3/api-docs` and `/swagger-ui.html` |
+
 The front desk depends on these endpoints, and the existing tests describe how they
 behave today. Both must still hold when you are done.
 

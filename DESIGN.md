@@ -1,7 +1,7 @@
 # DESIGN: Guest books a cabin
 
-> Status: design agreed **before** implementation. Rationale, request trace and test
-> notes are appended below as the work lands.
+> Status: sections 1-7 were written and committed **before** any code. Rationale, request trace and test
+> notes were appended after the feature was built.
 
 ## 1. The problem in one paragraph
 
@@ -152,3 +152,162 @@ Controllers only see DTOs (`GuestBookingRequest`, `GuestBookingResponse`,
   every front desk endpoint. Their DTOs are separate classes.
 * **How to rename safely:** keep the wire name with `@JsonProperty("guestName")`, or
   accept both names for a deprecation period. Never rename on the wire without versioning.
+
+---
+
+# Design rationale
+
+## 8. Why an `Idempotency-Key` header
+
+| Option | Why not (or why) |
+|---|---|
+| **Deduplicate on the request contents only** (same cabin + dates + guest = duplicate) | A retry of a request that *succeeded* would get a **409**, and the app would tell the guest the booking failed when it didn't. It also can't tell a retry apart from a genuine second booking. **Kept only as a safety net** (the overlap rule), not as the mechanism. |
+| **`PUT /api/bookings/{client-uuid}`** (the client picks the id; PUT is idempotent by definition) | Booking ids are server-generated `Long`s, and `PUT /api/bookings/{id}` already means "front desk updates a booking". Reusing it would change an existing endpoint's meaning. **Rejected.** |
+| **Ask the server for a one-time token first, then POST with it** | Adds an extra round trip on exactly the connection that is unreliable. **Rejected.** |
+| **Client-generated `Idempotency-Key` on POST** | One header, no extra round trip, works with plain POST, and it is the widely used pattern (Stripe, and the IETF `Idempotency-Key` header draft). **Chosen.** |
+
+Further decisions inside that choice:
+
+* **The key is required, not optional.** If it were optional, an app that forgot it would be
+  back to risking duplicates. A missing key is refused with a clear 400 before anything happens.
+* **A replay returns the original 201, not a 200.** The client sees the response it should
+  have seen the first time, so it has one success path whether or not it retried. The
+  `Idempotent-Replayed` header tells logs and support whether a request was a replay.
+* **A key reused with a different body returns 409.** The IETF draft suggests 422. I chose
+  409 because the request clashes with state on the server (the key is already tied to a
+  different booking), and this API's error vocabulary is 400/404/409. Either choice is
+  defensible. The important part is that it **never** silently creates a second booking.
+* **Failed attempts are not remembered.** A 400/404/409 created nothing, so there is nothing
+  to protect. Re-checking a retry gives the guest the *current* truth (for example, the dates
+  became free after a cancellation).
+* **One lock.** "Check key, check overlap, save, remember key" must happen as one step, or
+  two simultaneous retries could both pass the checks. On one server, one `ReentrantLock` is
+  simple and provably correct, and a small lodge's traffic makes contention irrelevant. With
+  several servers this would become a unique constraint on the key column plus a
+  transactional (or exclusion-constraint) overlap check in the database. The service code
+  keeps the same structure.
+* **All of this lives in `GuestBookingService`.** The controller only reads the header and
+  shapes the HTTP response. This is the rule the brief asks for (business logic in the service).
+
+## 9. Why these status codes
+
+| Situation | Chosen | Considered | Reason |
+|---|---|---|---|
+| Booking created | **201** + `Location` | 200 | A new resource now exists at a new URI, which is what 201 means. |
+| Retry with the same key | **201** (replay) | 200 | Replays the original response exactly (see §8). |
+| Dates overlap | **409** | 400, 422 | The request is valid. It clashes with the *current state* (another booking). It may succeed later if that booking is cancelled. |
+| More guests than the cabin sleeps | **400** on `fields.guests` | 409, 422 | The request is wrong for this cabin regardless of anyone else's bookings. Reporting it on the field lets the app highlight it. |
+| Unknown cabin in the path | **404** | 400 | The resource named by the URI does not exist. |
+| Missing or malformed key, malformed JSON, `checkOut ≤ checkIn` | **400** with `fields` | — | Resending it unchanged can never succeed. |
+| History of a booking from before history existed | **200 `[]`** | 404 | The booking exists. It simply has no recorded events, so a 404 would be misleading. |
+
+## 10. How seasonal pricing lands without a rewrite
+
+The design already prices **night by night** behind `PricingPolicy`, so seasonal pricing is
+**additive**:
+
+1. Add the season data, e.g. a `Season(name, from, to, multiplier)` list in configuration
+   or a small `SeasonRepository`.
+2. Add `SeasonalPricing implements PricingPolicy`. For each night it finds the season that
+   night falls in and applies that season's rate to the cabin's base `nightlyRate`. A stay
+   that crosses from low season into high season is priced correctly night by night.
+3. Make it the active policy (`@Primary`, or `@ConditionalOnProperty("lodge.pricing=seasonal")`
+   so it can be switched on without a deploy of new code paths).
+
+What does **not** change: `GuestBookingService`, both controllers, every DTO, every URI and
+every test of the booking rules. The response already has `priceBreakdown` (per-night
+rates), so guests' apps show seasonal prices with **no contract change**. Existing bookings
+keep their price, because the quote is fixed at creation time in the idempotency record and
+the history event. A replay after a rate change still returns the price the guest agreed to,
+and a dispute ("I was charged X") can be checked against the history.
+
+## 11. How the existing endpoints were protected
+
+* **A new controller, new DTOs, a new service.** The front desk's controller code and
+  DTOs are not touched apart from OpenAPI annotations.
+* **Additive changes only** to shared code: new repository methods (`existsById`,
+  `findOverlapping`), a new `BadRequestException` constructor (the old one behaves the same),
+  and history recording added *after* the existing logic in `BookingService` (same responses).
+* **Characterization tests were written before the error-handler change**
+  (`ExistingEndpointsCharacterizationTest`). They pin that malformed JSON and non-numeric ids
+  are still **400**, and that the front desk can still book overlapping dates as before. The
+  only visible difference is that those 400 bodies now use the shared `ApiError` shape
+  instead of Spring's default error body.
+* The **14 shipped tests are unchanged and green** after every commit.
+
+## 12. Request trace (for the live review)
+
+**First request**: `POST /api/cabins/2/bookings` with key `K` and the body from §4.
+
+1. `DispatcherServlet` routes to `GuestBookingController.book`.
+2. Argument resolution: `cabinId=2` from the path. `Idempotency-Key` from the header (if
+   absent → `MissingRequestHeaderException` → 400). The body is deserialized and checked by
+   `@Valid`: field constraints plus `@ValidStayDates` (`StayDatesValidator`). On failure →
+   `MethodArgumentNotValidException` → 400 with `fields`.
+3. `GuestBookingService.book`:
+   `requireValidKey(K)` → `fingerprint(2, body)` (SHA-256) → **take the lock** →
+   `IdempotencyRepository.findByKey(K)` returns *empty* →
+   `CabinRepository.findById(2)` returns Riverside (else 404) → `checkRequest`: guests ≤ 4 (else 400),
+   `BookingRepository.findOverlapping(2, 2027-01-08, 2027-01-11)` returns *empty* (else 409) →
+   `FlatRatePricing.quote` gives 3 × 900.00 = 2700.00 → `BookingRepository.save` creates booking **3** →
+   `BookingHistoryService.record(CREATED, GUEST_APP, booking 3, 2700.00)` → `IdempotencyRepository.saveIfAbsent(K → booking 3, quote)`
+   → **release the lock** → `BookingOutcome(response, replayed=false)`.
+4. The controller builds `Location: /api/bookings/3` and returns **201** with `Idempotent-Replayed: false`.
+5. Any exception on the way goes to `GlobalExceptionHandler`, which returns an `ApiError`.
+
+**State after:** bookings `{1, 2, 3}` · history `{3: [CREATED]}` · idempotency `{K → booking 3}`.
+
+**The client retries** (the response was lost): same steps 1 and 2, then in step 3
+`findByKey(K)` finds the record and the fingerprints are equal, so it returns the stored
+response with `replayed=true`. No cabin lookup, no overlap check, no save, no history
+event, no re-pricing.
+
+**State after the retry: exactly the same.** Bookings `{1, 2, 3}` · history `{3: [CREATED]}` ·
+idempotency `{K → booking 3}`. The client gets 201, `id: 3`, `Idempotent-Replayed: true`.
+
+**The existing front desk path**, for comparison: `POST /api/bookings` → `BookingController.create`
+→ `BookingService.create` → `checkRequest` (cabin exists, `checkOut` after `checkIn`) →
+`BookingRepository.save` → (new) `history.record(CREATED, FRONT_DESK)` → 201. There is still
+no overlap check and no key, as before.
+
+---
+
+# Tests and what they do not cover
+
+`mvn test` runs **61 tests**, all green:
+
+| Class | Tests | Covers |
+|---|---|---|
+| `BookingApiTest`, `CabinApiTest` (shipped, **unchanged**) | 14 | The existing contract |
+| `ExistingEndpointsCharacterizationTest` | 5 | Existing endpoints keep their status codes; the front desk can still overlap |
+| `GuestBookingApiTest` | 20 | Happy path; every 400 (missing/malformed key, validation, dates, past date, capacity, malformed JSON, bad cabin id); 404; 409 (overlap with guest or front desk booking, key reuse with a different body or cabin); **retry returns the same booking and creates no duplicate**; a new key for the same dates is still refused; a failed attempt is re-checked; a replay after cancellation does not recreate the booking; same-day turnover allowed |
+| `GuestBookingConcurrencyTest` | 2 | 16 simultaneous retries with one key → exactly one booking; 16 different keys for the same nights → exactly one booking, 15 × 409 |
+| `BookingHistoryApiTest` | 4 | Create → update → cancel all kept after the booking is gone; guest booking records source and price; empty history; 404 |
+| `OpenApiContractTest` | 5 | The spec documents the real codes (201/400/404/409, 204), the required key header, response headers and the `ApiError` schema |
+| `FlatRatePricingTest`, `BookingRepositoryOverlapTest` | 11 | Night-by-night pricing; overlap edge cases on the half-open range |
+
+**Evidence that the retry tests can fail:** I disabled the replay branch on purpose. Five
+tests went red, including the retry test, which got a 409 instead of a replay. I also
+removed the lock: both concurrency tests went red.
+
+**Not covered (honest list):**
+
+* **No persistence.** Everything is in memory, as in the starter. A restart loses bookings,
+  history and idempotency keys.
+* **Idempotency keys never expire.** Memory grows with every booking. Production would keep
+  keys for a set window (e.g. 24 hours to 7 days) and say so in the API docs.
+* **Single instance only.** The lock is per JVM. Two instances behind a load balancer could
+  double-book. This is not tested because it needs a shared database (see §8).
+* **Concurrency is tested at the service level**, not over a real network with the embedded
+  server. MockMvc does not exercise Tomcat's threading.
+* **Fingerprint is exact.** `"Nana Asante"` and `"Nana Asante "` count as different requests,
+  so a retry that changes whitespace gets a 409. That is safe (no duplicate) but strict.
+* **The front desk endpoints are unchanged by design.** They still allow overlapping
+  bookings and are not retry-safe. A front desk `PUT` on a guest booking is not re-priced or
+  overlap-checked. Its history records `UPDATED` without a price.
+* **Bookings seeded before history existed have no history** (they return `[]`).
+* **No authentication.** History exposes guests' phone numbers to any caller. This must be
+  behind front desk auth before production.
+* `@FutureOrPresent` uses the server's clock and time zone. There is no test for the
+  midnight edge in Ghana time compared with UTC.
+* No load or performance testing. Swagger UI was checked by hand.
