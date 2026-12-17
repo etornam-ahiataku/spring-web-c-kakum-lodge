@@ -5,6 +5,8 @@ import com.kakum.lodge.dto.BookingResponse;
 import com.kakum.lodge.exception.BadRequestException;
 import com.kakum.lodge.exception.NotFoundException;
 import com.kakum.lodge.model.Booking;
+import com.kakum.lodge.model.BookingEventType;
+import com.kakum.lodge.model.BookingSource;
 import com.kakum.lodge.repository.BookingRepository;
 import com.kakum.lodge.repository.CabinRepository;
 import org.springframework.stereotype.Service;
@@ -16,10 +18,12 @@ public class BookingService {
 
     private final BookingRepository bookings;
     private final CabinRepository cabins;
+    private final BookingHistoryService history;
 
-    public BookingService(BookingRepository bookings, CabinRepository cabins) {
+    public BookingService(BookingRepository bookings, CabinRepository cabins, BookingHistoryService history) {
         this.bookings = bookings;
         this.cabins = cabins;
+        this.history = history;
     }
 
     public List<BookingResponse> list(Long cabinId) {
@@ -33,6 +37,7 @@ public class BookingService {
         checkRequest(r);
         Booking saved = bookings.save(new Booking(null, r.cabinId(), r.checkIn(), r.checkOut(),
                 r.guests(), r.guestName(), r.phone()));
+        history.record(BookingEventType.CREATED, BookingSource.FRONT_DESK, saved, null);
         return toResponse(saved);
     }
 
@@ -41,12 +46,14 @@ public class BookingService {
         checkRequest(r);
         Booking saved = bookings.save(new Booking(id, r.cabinId(), r.checkIn(), r.checkOut(),
                 r.guests(), r.guestName(), r.phone()));
+        history.record(BookingEventType.UPDATED, BookingSource.FRONT_DESK, saved, null);
         return toResponse(saved);
     }
 
     public void delete(Long id) {
-        find(id);
+        Booking cancelled = find(id);
         bookings.deleteById(id);
+        history.record(BookingEventType.CANCELLED, BookingSource.FRONT_DESK, cancelled, null);
     }
 
     private void checkRequest(BookingRequest r) {
