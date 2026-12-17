@@ -1,0 +1,13 @@
+target/
+*.class
+.idea/
+.vscode/
+*.iml
+.classpath
+.project
+.settings/
+.DS_Store
+
+# Local tooling leftovers (IDE / Copilot modernize hooks), not part of the project
+.github/modernize/
+*.log
