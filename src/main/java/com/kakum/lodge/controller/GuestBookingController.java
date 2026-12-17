@@ -71,7 +71,7 @@ public class GuestBookingController {
             @PathVariable Long cabinId,
             @Parameter(in = ParameterIn.HEADER, required = true,
                     description = "Client-generated key for this booking attempt (UUID recommended); reuse it on retries",
-                    schema = @Schema(type = "string", format = "uuid"))
+                    schema = @Schema(type = "string", pattern = "^[A-Za-z0-9_-]{8,64}$", minLength = 8, maxLength = 64))
             @RequestHeader(IDEMPOTENCY_HEADER) String idempotencyKey,
             @Valid @RequestBody GuestBookingRequest request) {
 

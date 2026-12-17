@@ -117,7 +117,7 @@ public class GuestBookingService {
         }
     }
 
-    /** Same cabin + same body = same fingerprint. Hashed so personal data is not stored twice. */
+    /** Same cabin + same body = same fingerprint. Hashed to a fixed-size value that is cheap to compare and safe to log. */
     static String fingerprint(Long cabinId, GuestBookingRequest r) {
         String canonical = String.join("|", String.valueOf(cabinId), String.valueOf(r.checkIn()),
                 String.valueOf(r.checkOut()), String.valueOf(r.guests()), r.guestName(), r.phone());

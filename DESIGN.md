@@ -310,4 +310,6 @@ removed the lock: both concurrency tests went red.
   behind front desk auth before production.
 * `@FutureOrPresent` uses the server's clock and time zone. There is no test for the
   midnight edge in Ghana time compared with UTC.
-* No load or performance testing. Swagger UI was checked by hand.
+* No load or performance testing. **Swagger UI rendering is not covered by an automated test.** `OpenApiContractTest`
+  checks the generated spec, and `docs/openapi.json` is a snapshot of it. Open `/swagger-ui.html` after
+  `mvn spring-boot:run` to see it.
