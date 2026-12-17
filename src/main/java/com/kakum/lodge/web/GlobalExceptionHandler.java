@@ -1,17 +1,26 @@
 package com.kakum.lodge.web;
 
 import com.kakum.lodge.exception.BadRequestException;
+import com.kakum.lodge.exception.ConflictException;
 import com.kakum.lodge.exception.NotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import tools.jackson.core.JacksonException;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.stream.Collectors;
 
+/**
+ * The one error handler for the whole API. Every error, old or new, uses the same {@link ApiError} shape.
+ */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
@@ -24,7 +33,12 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(BadRequestException.class)
     public ResponseEntity<ApiError> badRequest(BadRequestException ex) {
-        return build(HttpStatus.BAD_REQUEST, ex.getMessage(), Map.of());
+        return build(HttpStatus.BAD_REQUEST, ex.getMessage(), ex.getFields());
+    }
+
+    @ExceptionHandler(ConflictException.class)
+    public ResponseEntity<ApiError> conflict(ConflictException ex) {
+        return build(HttpStatus.CONFLICT, ex.getMessage(), Map.of());
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -32,6 +46,33 @@ public class GlobalExceptionHandler {
         Map<String, String> fields = new LinkedHashMap<>();
         ex.getBindingResult().getFieldErrors().forEach(f -> fields.put(f.getField(), f.getDefaultMessage()));
         return build(HttpStatus.BAD_REQUEST, "Invalid request", fields);
+    }
+
+    /** A required header (e.g. Idempotency-Key) is absent. */
+    @ExceptionHandler(MissingRequestHeaderException.class)
+    public ResponseEntity<ApiError> missingHeader(MissingRequestHeaderException ex) {
+        return build(HttpStatus.BAD_REQUEST, "Missing required header " + ex.getHeaderName(),
+                Map.of(ex.getHeaderName(), "is required"));
+    }
+
+    /** Body is not valid JSON, or a value has the wrong type (e.g. "checkIn":"tomorrow"). Status stays 400. */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiError> unreadable(HttpMessageNotReadableException ex) {
+        Map<String, String> fields = Map.of();
+        if (ex.getCause() instanceof JacksonException jackson && !jackson.getPath().isEmpty()) {
+            String field = jackson.getPath().stream()
+                    .map(ref -> ref.getPropertyName() != null ? ref.getPropertyName() : "[" + ref.getIndex() + "]")
+                    .collect(Collectors.joining("."));
+            fields = Map.of(field, "has an invalid value");
+        }
+        return build(HttpStatus.BAD_REQUEST, "Malformed request body", fields);
+    }
+
+    /** A path or query parameter has the wrong type (e.g. /api/cabins/abc). Status stays 400. */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ApiError> typeMismatch(MethodArgumentTypeMismatchException ex) {
+        return build(HttpStatus.BAD_REQUEST, "Invalid value for " + ex.getName(),
+                Map.of(ex.getName(), "has an invalid value"));
     }
 
     private ResponseEntity<ApiError> build(HttpStatus status, String message, Map<String, String> fields) {
