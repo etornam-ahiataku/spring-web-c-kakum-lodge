@@ -1,5 +1,8 @@
 package com.kakum.lodge.service;
 
+import com.kakum.lodge.dto.AvailabilityQuery;
+import com.kakum.lodge.dto.AvailabilityResponse;
+import com.kakum.lodge.dto.AvailabilityResponse.UnavailableReason;
 import com.kakum.lodge.dto.GuestBookingRequest;
 import com.kakum.lodge.dto.GuestBookingResponse;
 import com.kakum.lodge.dto.NightlyRateResponse;
@@ -22,7 +25,10 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
+import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.locks.ReentrantLock;
@@ -100,14 +106,51 @@ public class GuestBookingService {
         if (!r.checkOut().isAfter(r.checkIn())) { // also enforced by @ValidStayDates; kept for non-HTTP callers
             throw new BadRequestException("Invalid request", Map.of("checkOut", "must be after checkIn"));
         }
-        if (r.guests() > cabin.getSleeps()) {
+        if (exceedsCapacity(cabin, r.guests())) {
             throw new BadRequestException("Too many guests for cabin " + cabin.getName(),
                     Map.of("guests", cabin.getName() + " sleeps at most " + cabin.getSleeps()));
         }
-        if (!bookings.findOverlapping(cabin.getId(), r.checkIn(), r.checkOut()).isEmpty()) {
+        if (!takenNights(cabin.getId(), r.checkIn(), r.checkOut()).isEmpty()) {
             throw new ConflictException("Cabin " + cabin.getId() + " is already booked for some of the nights "
                     + r.checkIn() + " to " + r.checkOut());
         }
+    }
+
+    /**
+     * Answers "could I book this, and what would it cost?" without booking anything. It uses the
+     * same rules and the same PricingPolicy as {@link #book}, so the quote is the price charged.
+     * It is a snapshot, not a hold: someone else can still book the dates before the guest does.
+     */
+    public AvailabilityResponse checkAvailability(Long cabinId, AvailabilityQuery q) {
+        Cabin cabin = cabins.findById(cabinId)
+                .orElseThrow(() -> new NotFoundException("Cabin " + cabinId + " not found"));
+        List<LocalDate> taken = takenNights(cabinId, q.checkIn(), q.checkOut());
+        List<UnavailableReason> reasons = new ArrayList<>();
+        if (!taken.isEmpty()) {
+            reasons.add(UnavailableReason.DATES_TAKEN);
+        }
+        if (q.guests() != null && exceedsCapacity(cabin, q.guests())) {
+            reasons.add(UnavailableReason.OVER_CAPACITY);
+        }
+        Quote quote = pricing.quote(cabin, q.checkIn(), q.checkOut());
+        return new AvailabilityResponse(cabinId, cabin.getName(), cabin.getSleeps(), q.checkIn(), q.checkOut(),
+                q.guests(), reasons.isEmpty(), reasons, taken, quote.numberOfNights(), toRates(quote), quote.total());
+    }
+
+    // ---- rules shared by book() and checkAvailability(), so they can never disagree ----
+
+    private static boolean exceedsCapacity(Cabin cabin, int guests) { return guests > cabin.getSleeps(); }
+
+    /** Nights in [checkIn, checkOut) already held by another booking of this cabin. No guest details. */
+    private List<LocalDate> takenNights(Long cabinId, LocalDate checkIn, LocalDate checkOut) {
+        return bookings.findOverlapping(cabinId, checkIn, checkOut).stream()
+                .flatMap(b -> b.getCheckIn().datesUntil(b.getCheckOut()))
+                .filter(night -> !night.isBefore(checkIn) && night.isBefore(checkOut))
+                .distinct().sorted().toList();
+    }
+
+    private static List<NightlyRateResponse> toRates(Quote q) {
+        return q.nights().stream().map(n -> new NightlyRateResponse(n.night(), n.rate())).toList();
     }
 
     private static void requireValidKey(String key) {
@@ -134,7 +177,6 @@ public class GuestBookingService {
         Quote q = r.quote();
         return new GuestBookingResponse(b.getId(), b.getCabinId(), r.cabinName(), b.getCheckIn(), b.getCheckOut(),
                 q.numberOfNights(), b.getGuests(), b.getGuestName(), b.getPhone(),
-                q.nights().stream().map(n -> new NightlyRateResponse(n.night(), n.rate())).toList(),
-                q.total(), r.createdAt());
+                toRates(q), q.total(), r.createdAt());
     }
 }
