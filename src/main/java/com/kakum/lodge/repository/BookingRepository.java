@@ -32,6 +32,18 @@ public class BookingRepository {
 
     public Optional<Booking> findById(Long id) { return Optional.ofNullable(store.get(id)); }
 
+    public boolean existsById(Long id) { return store.containsKey(id); }
+
+    /**
+     * Bookings of this cabin that share at least one night with {@code [checkIn, checkOut)}.
+     * Ranges are half-open, so a stay ending on the day another starts does not overlap.
+     */
+    public List<Booking> findOverlapping(Long cabinId, LocalDate checkIn, LocalDate checkOut) {
+        return findByCabinId(cabinId).stream()
+                .filter(b -> b.getCheckIn().isBefore(checkOut) && checkIn.isBefore(b.getCheckOut()))
+                .toList();
+    }
+
     public Booking save(Booking b) {
         Long id = b.getId() != null ? b.getId() : sequence.incrementAndGet();
         Booking saved = new Booking(id, b.getCabinId(), b.getCheckIn(), b.getCheckOut(),

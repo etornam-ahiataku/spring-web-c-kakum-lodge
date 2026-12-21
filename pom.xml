@@ -11,7 +11,7 @@
     </parent>
     <groupId>com.amalitech.training</groupId>
     <artifactId>cabins-api</artifactId>
-    <version>1.0.0</version>
+    <version>1.1.0</version>
     <properties>
         <java.version>21</java.version>
     </properties>
