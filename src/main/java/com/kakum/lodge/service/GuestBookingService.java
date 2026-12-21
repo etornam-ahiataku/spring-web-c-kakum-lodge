@@ -3,6 +3,7 @@ package com.kakum.lodge.service;
 import com.kakum.lodge.dto.AvailabilityQuery;
 import com.kakum.lodge.dto.AvailabilityResponse;
 import com.kakum.lodge.dto.AvailabilityResponse.UnavailableReason;
+import com.kakum.lodge.dto.BookingResponse;
 import com.kakum.lodge.dto.GuestBookingRequest;
 import com.kakum.lodge.dto.GuestBookingResponse;
 import com.kakum.lodge.dto.NightlyRateResponse;
@@ -25,6 +26,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HexFormat;
@@ -93,13 +95,26 @@ public class GuestBookingService {
             Quote quote = pricing.quote(cabin, request.checkIn(), request.checkOut());
             Booking saved = bookings.save(new Booking(null, cabinId, request.checkIn(), request.checkOut(),
                     request.guests(), request.guestName(), request.phone()));
-            history.record(BookingEventType.CREATED, BookingSource.GUEST_APP, saved, quote.total());
-            IdempotencyRecord record = idempotency.saveIfAbsent(new IdempotencyRecord(
-                    idempotencyKey, fingerprint, saved, cabin.getName(), quote, clock.instant()));
+            Instant bookedAt = clock.instant(); // one moment: the response's bookedAt equals the history event's time
+            history.record(BookingEventType.CREATED, BookingSource.GUEST_APP, saved, quote.total(), bookedAt);
+            IdempotencyRecord record = idempotency.insert(new IdempotencyRecord(
+                    idempotencyKey, fingerprint, saved, cabin.getName(), quote, bookedAt));
             return new BookingOutcome(toResponse(record), false);
         } finally {
             bookingLock.unlock();
         }
+    }
+
+    /**
+     * The bookings of one cabin (guest and front desk), oldest first, in the same representation as
+     * GET /api/bookings/{id}. Unlike GET /api/bookings?cabinId=, an unknown cabin is a 404 because the
+     * cabin is part of the resource's URI.
+     */
+    public List<BookingResponse> bookingsOf(Long cabinId) {
+        if (!cabins.existsById(cabinId)) {
+            throw new NotFoundException("Cabin " + cabinId + " not found");
+        }
+        return bookings.findByCabinId(cabinId).stream().map(BookingService::toResponse).toList();
     }
 
     private void checkRequest(Cabin cabin, GuestBookingRequest r) {

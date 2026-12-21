@@ -246,6 +246,30 @@ class GuestBookingApiTest {
                 .andExpect(jsonPath("$.fields.cabinId").exists());
     }
 
+    // ---------- the collection is readable ----------
+
+    @Test
+    void theCollectionPostedToListsTheCabinsBookingsIncludingTheNewOne() throws Exception {
+        mockMvc.perform(get("/api/cabins/2/bookings"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].guestName").value("Efua Sarpong"));
+
+        book(2, newKey(), BODY).andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/cabins/2/bookings"))
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[1].id").value(3))
+                .andExpect(jsonPath("$[1].guestName").value("Nana Asante"));
+    }
+
+    @Test
+    void listingAnUnknownCabinsBookingsIs404() throws Exception {
+        mockMvc.perform(get("/api/cabins/99/bookings"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("Cabin 99 not found"));
+    }
+
     // ---------- 404 ----------
 
     @Test

@@ -27,7 +27,7 @@ a guest can never book dates the front desk already sold.
 |---|---|---|
 | **Cabin** (existing) | A rentable cabin with a capacity (`sleeps`) and a `nightlyRate` | `/api/cabins/{cabinId}` |
 | **Booking** (existing) | One stay: a cabin, a date range, a guest | `/api/bookings/{bookingId}` |
-| **Guest booking** (new, a way of creating a Booking) | The guest-facing *create* of a booking for a cabin: retry-safe, checks for conflicts, priced | `POST /api/cabins/{cabinId}/bookings` |
+| **A cabin's bookings** (new collection) | The bookings of one cabin. Guests create into it (retry-safe, conflict-checked, priced). Reading it lists the same Booking resources that live at `/api/bookings/{id}` | `/api/cabins/{cabinId}/bookings` |
 | **Booking history** (new) | Append-only list of events (`CREATED`, `UPDATED`, `CANCELLED`) for one booking. It is never edited or deleted | `/api/bookings/{bookingId}/history` |
 | **Idempotency record** (internal, not exposed) | Remembers the result of the first successful request for each `Idempotency-Key` | server side only |
 
@@ -40,6 +40,7 @@ starting on the 11th **do not overlap** (same-day turnover is allowed).
 | Verb | URI | Purpose | Success | Errors |
 |---|---|---|---|---|
 | `POST` | `/api/cabins/{cabinId}/bookings` | Guest books a cabin (retry-safe) | **201 Created** + `Location: /api/bookings/{id}` (a retry gets the same 201) | **400** invalid body / missing or malformed `Idempotency-Key` / more guests than the cabin sleeps · **404** cabin not found · **409** dates overlap an existing booking, or the key was reused with a different body |
+| `GET` | `/api/cabins/{cabinId}/bookings` | List the cabin's bookings (guest and front desk) | **200 OK** + list, by id, in the `GET /api/bookings/{id}` shape | **404** cabin not found |
 | `GET` | `/api/bookings/{bookingId}/history` | Reconstruct a stay, even after it was changed or cancelled | **200 OK** + list of events, oldest first | **404** no booking has ever had this id |
 | *all 10 existing endpoints* | *unchanged* | *unchanged* | *unchanged* | *unchanged* |
 
@@ -173,10 +174,14 @@ Further decisions inside that choice:
 * **A replay returns the original 201, not a 200.** The client sees the response it should
   have seen the first time, so it has one success path whether or not it retried. The
   `Idempotent-Replayed` header tells logs and support whether a request was a replay.
-* **A key reused with a different body returns 409.** The IETF draft suggests 422. I chose
-  409 because the request clashes with state on the server (the key is already tied to a
-  different booking), and this API's error vocabulary is 400/404/409. Either choice is
-  defensible. The important part is that it **never** silently creates a second booking.
+* **A key reused with a different body returns 409.** The IETF `Idempotency-Key` draft
+  suggests 422 here (and 409 for a concurrent retry). I chose 409 because the body is not
+  the problem: the *same* body with a fresh key would succeed. What fails is the pairing
+  with state the server already holds (this key is bound to a different booking). That
+  matches RFC 9110's definition of 409: a conflict with the current state of the target
+  resource, which the client can resolve (here, by generating a new key). 422 means "this
+  content is semantically wrong on its own", which it is not. Either way the important
+  property holds: it **never** silently creates a second booking.
 * **Failed attempts are not remembered.** A 400/404/409 created nothing, so there is nothing
   to protect. Re-checking a retry gives the guest the *current* truth (for example, the dates
   became free after a cancellation).
@@ -197,7 +202,8 @@ Further decisions inside that choice:
 | Retry with the same key | **201** (replay) | 200 | Replays the original response exactly (see §8). |
 | Dates overlap | **409** | 400, 422 | The request is valid. It clashes with the *current state* (another booking). It may succeed later if that booking is cancelled. |
 | More guests than the cabin sleeps | **400** on `fields.guests` | 409, 422 | The request is wrong for this cabin regardless of anyone else's bookings. Reporting it on the field lets the app highlight it. |
-| Unknown cabin in the path | **404** | 400 | The resource named by the URI does not exist. |
+| Unknown cabin in the path | **404** | 400 | The resource named by the URI does not exist. The same applies to `GET /api/cabins/99/bookings`, while the existing `GET /api/bookings?cabinId=99` keeps returning `[]`: a query parameter filters a collection that does exist. |
+| Why the collection is readable at all | `GET` on the URI you `POST` to | POST-only | In REST, a collection you can create into should be readable. The created item's canonical URI stays `/api/bookings/{id}`, so the front desk's endpoints keep working on guest bookings. |
 | Missing or malformed key, malformed JSON, `checkOut ≤ checkIn` | **400** with `fields` | — | Resending it unchanged can never succeed. |
 | History of a booking from before history existed | **200 `[]`** | 404 | The booking exists. It simply has no recorded events, so a 404 would be misleading. |
 
@@ -221,6 +227,12 @@ keep their price, because the quote is fixed at creation time in the idempotency
 the history event. A replay after a rate change still returns the price the guest agreed to,
 and a dispute ("I was charged X") can be checked against the history.
 
+**Evidence, not just a claim:** `SeasonalPricingReadinessTest` "deploys" seasonal pricing the
+way it would really happen: it adds one `@Primary` `PricingPolicy` bean and changes nothing
+else. A stay crossing into high season is then priced 900, 900, 1350, 1350 night by night
+through the unchanged endpoint. A booking made before the rates changed keeps its price when
+the app retries it, and in its history. Only new bookings get the new rates.
+
 ## 11. How the existing endpoints were protected
 
 * **A new controller, new DTOs, a new service.** The front desk's controller code and
@@ -228,11 +240,15 @@ and a dispute ("I was charged X") can be checked against the history.
 * **Additive changes only** to shared code: new repository methods (`existsById`,
   `findOverlapping`), a new `BadRequestException` constructor (the old one behaves the same),
   and history recording added *after* the existing logic in `BookingService` (same responses).
-* **Characterization tests were written before the error-handler change**
-  (`ExistingEndpointsCharacterizationTest`). They pin that malformed JSON and non-numeric ids
-  are still **400**, and that the front desk can still book overlapping dates as before. The
-  only visible difference is that those 400 bodies now use the shared `ApiError` shape
-  instead of Spring's default error body.
+* **Characterization tests** (`ExistingEndpointsCharacterizationTest`) pin that malformed JSON
+  and non-numeric ids are still **400**, and that the front desk can still book overlapping
+  dates as before. The first three cases were run against the *unchanged* handler and passed
+  before the handler was edited. They were committed together with the handler change
+  (`08dcede`), though, so git history alone does not show that order. Committing the tests
+  separately first would have made it visible.
+* **One deliberate, visible difference:** those 400 bodies now use the shared `ApiError` shape
+  instead of Spring's default error body. Same status code, consistent shape across the
+  whole API. The README states this too.
 * The **14 shipped tests are unchanged and green** after every commit.
 
 ## 12. Request trace (for the live review)
@@ -313,18 +329,19 @@ check (409), so this can never cause a double booking.
 
 # Tests and what they do not cover
 
-`mvn test` runs **73 tests**, all green:
+`mvn test` runs **82 tests**, all green:
 
 | Class | Tests | Covers |
 |---|---|---|
 | `BookingApiTest`, `CabinApiTest` (shipped, **unchanged**) | 14 | The existing contract |
 | `ExistingEndpointsCharacterizationTest` | 5 | Existing endpoints keep their status codes; the front desk can still overlap |
-| `GuestBookingApiTest` | 20 | Happy path; every 400 (missing/malformed key, validation, dates, past date, capacity, malformed JSON, bad cabin id); 404; 409 (overlap with guest or front desk booking, key reuse with a different body or cabin); **retry returns the same booking and creates no duplicate**; a new key for the same dates is still refused; a failed attempt is re-checked; a replay after cancellation does not recreate the booking; same-day turnover allowed |
+| `GuestBookingApiTest` | 22 | Happy path; every 400 (missing/malformed key, validation, dates, past date, capacity, malformed JSON, bad cabin id); 404; 409 (overlap with guest or front desk booking, key reuse with a different body or cabin); **retry returns the same booking and creates no duplicate**; a new key for the same dates is still refused; a failed attempt is re-checked; a replay after cancellation does not recreate the booking; same-day turnover allowed; the collection posted to is readable (404 for an unknown cabin) |
 | `GuestBookingConcurrencyTest` | 2 | 16 simultaneous retries with one key → exactly one booking; 16 different keys for the same nights → exactly one booking, 15 × 409 |
-| `BookingHistoryApiTest` | 4 | Create → update → cancel all kept after the booking is gone; guest booking records source and price; empty history; 404 |
+| `BookingHistoryApiTest` | 5 | Create → update → cancel all kept after the booking is gone; guest booking records source and price; the response's `bookedAt` equals the history event's time; empty history; 404 |
 | `AvailabilityApiTest` (improvement) | 11 | Free dates priced; taken nights listed exactly; over capacity; turnover; **quote equals the price charged**; available means the booking succeeds and unavailable means it is refused; creates nothing and leaks no guest details; 404; 400s |
-| `OpenApiContractTest` | 6 | The spec documents the real codes (201/400/404/409, 204), the required key header, response headers and the `ApiError` schema |
-| `FlatRatePricingTest`, `BookingRepositoryOverlapTest` | 11 | Night-by-night pricing; overlap edge cases on the half-open range |
+| `OpenApiContractTest` | 8 | The spec documents the real codes (201/400/404/409, 204), the readable collection, availability's query parameters, the required key header, response headers, the `ApiError` schema, and `application/json` for every body |
+| `SeasonalPricingReadinessTest` | 2 | Adding one `PricingPolicy` bean is all seasonal pricing needs; a rate change never alters an existing booking or its replay (§10) |
+| `FlatRatePricingTest`, `BookingRepositoryOverlapTest`, `IdempotencyRepositoryTest` | 13 | Night-by-night pricing; overlap edge cases on the half-open range; a duplicate key insert fails loudly |
 
 **Evidence that the retry tests can fail:** I disabled the replay branch on purpose. Five
 tests went red, including the retry test, which got a 409 instead of a replay. I also

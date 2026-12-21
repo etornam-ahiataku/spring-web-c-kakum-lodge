@@ -18,9 +18,16 @@ public class IdempotencyRepository {
 
     public Optional<IdempotencyRecord> findByKey(String key) { return Optional.ofNullable(records.get(key)); }
 
-    /** Stores the record only if the key is new; returns the record that ends up stored. */
-    public IdempotencyRecord saveIfAbsent(IdempotencyRecord record) {
+    /**
+     * Stores the record for a key that has not been used. The service checks the key under its lock
+     * first, so a collision here means that invariant was broken: fail loudly rather than hide an
+     * extra booking behind someone else's record.
+     */
+    public IdempotencyRecord insert(IdempotencyRecord record) {
         IdempotencyRecord existing = records.putIfAbsent(record.key(), record);
-        return existing != null ? existing : record;
+        if (existing != null) {
+            throw new IllegalStateException("Idempotency-Key stored twice; booking lock invariant broken");
+        }
+        return record;
     }
 }

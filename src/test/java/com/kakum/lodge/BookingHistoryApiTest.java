@@ -1,5 +1,6 @@
 package com.kakum.lodge;
 
+import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -10,6 +11,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -63,6 +65,20 @@ class BookingHistoryApiTest {
         mockMvc.perform(get("/api/bookings/3/history"))
                 .andExpect(jsonPath("$[0].source").value("GUEST_APP"))
                 .andExpect(jsonPath("$[0].totalPrice").value(1300.00));
+    }
+
+    @Test
+    void guestBookingHasOneTimestampInTheResponseAndTheHistory() throws Exception {
+        String booked = mockMvc.perform(post("/api/cabins/1/bookings").header("Idempotency-Key", UUID.randomUUID().toString())
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"checkIn":"2030-03-01","checkOut":"2030-03-03","guests":2,
+                                 "guestName":"Yaw Boateng","phone":"0209998887"}"""))
+                .andReturn().getResponse().getContentAsString();
+        String history = mockMvc.perform(get("/api/bookings/3/history")).andReturn().getResponse().getContentAsString();
+
+        String bookedAt = JsonPath.read(booked, "$.bookedAt");
+        String occurredAt = JsonPath.read(history, "$[0].occurredAt");
+        assertThat(occurredAt).isEqualTo(bookedAt);
     }
 
     @Test
