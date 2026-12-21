@@ -48,7 +48,7 @@ class OpenApiContractTest {
     void guestBookingDocumentsEveryOutcome() {
         assertThat(responses("/api/cabins/{cabinId}/bookings", "post")).containsOnlyKeys("201", "400", "404", "409");
         for (String code : List.of("400", "404", "409")) {
-            String ref = spec.read("$.paths['/api/cabins/{cabinId}/bookings'].post.responses['" + code + "'].content['*/*'].schema['$ref']");
+            String ref = spec.read("$.paths['/api/cabins/{cabinId}/bookings'].post.responses['" + code + "'].content['application/json'].schema['$ref']");
             assertThat(ref).as("error schema for %s", code).isEqualTo(API_ERROR);
         }
     }
@@ -75,6 +75,13 @@ class OpenApiContractTest {
         assertThat(responses("/api/bookings", "post")).containsKeys("201", "400", "404").doesNotContainKey("200");
         assertThat(responses("/api/cabins/{id}", "delete")).containsKey("204").doesNotContainKey("200");
         assertThat(responses("/api/bookings/{id}", "delete")).containsKey("204").doesNotContainKey("200");
+    }
+
+    @Test
+    void everyDocumentedBodyIsJson() {
+        List<Map<String, Object>> contents = spec.read("$.paths.*.*.responses.*.content");
+        List<String> mediaTypes = contents.stream().flatMap(c -> c.keySet().stream()).toList();
+        assertThat(mediaTypes).isNotEmpty().containsOnly("application/json");
     }
 
     @Test

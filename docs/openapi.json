@@ -52,7 +52,7 @@
           "200": {
             "description": "The cabin",
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CabinResponse"
                 }
@@ -62,7 +62,7 @@
           "400": {
             "description": "The id is not a number",
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
                 }
@@ -72,7 +72,7 @@
           "404": {
             "description": "No cabin with this id",
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
                 },
@@ -119,7 +119,7 @@
           "200": {
             "description": "The updated cabin",
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CabinResponse"
                 }
@@ -129,7 +129,7 @@
           "400": {
             "description": "Invalid cabin, with field-level detail",
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
                 },
@@ -149,7 +149,7 @@
           "404": {
             "description": "No cabin with this id",
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
                 },
@@ -189,7 +189,7 @@
           "400": {
             "description": "The id is not a number",
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
                 }
@@ -199,7 +199,7 @@
           "404": {
             "description": "No cabin with this id",
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
                 },
@@ -238,7 +238,7 @@
           "200": {
             "description": "The booking",
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BookingResponse"
                 }
@@ -248,7 +248,7 @@
           "400": {
             "description": "The id is not a number",
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
                 }
@@ -258,7 +258,7 @@
           "404": {
             "description": "No booking with this id",
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
                 },
@@ -305,7 +305,7 @@
           "200": {
             "description": "The updated booking",
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BookingResponse"
                 }
@@ -315,7 +315,7 @@
           "400": {
             "description": "Invalid booking, with field-level detail, or checkOut not after checkIn",
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
                 },
@@ -335,7 +335,7 @@
           "404": {
             "description": "No booking with this id, or no cabin with this cabinId",
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
                 },
@@ -375,7 +375,7 @@
           "400": {
             "description": "The id is not a number",
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
                 }
@@ -385,7 +385,7 @@
           "404": {
             "description": "No booking with this id",
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
                 },
@@ -413,7 +413,7 @@
           "200": {
             "description": "All cabins, by id",
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "type": "array",
                   "items": {
@@ -455,7 +455,7 @@
               }
             },
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CabinResponse"
                 }
@@ -465,7 +465,7 @@
           "400": {
             "description": "Invalid cabin, with field-level detail",
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
                 },
@@ -554,7 +554,7 @@
               }
             },
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/GuestBookingResponse"
                 }
@@ -564,7 +564,7 @@
           "400": {
             "description": "Invalid body, missing or malformed Idempotency-Key, or more guests than the cabin sleeps",
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
                 },
@@ -625,7 +625,7 @@
           "404": {
             "description": "No cabin with this id",
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
                 },
@@ -642,7 +642,7 @@
           "409": {
             "description": "The cabin is already booked for some of these nights, or the key was used for a different request",
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
                 },
@@ -696,7 +696,7 @@
           "200": {
             "description": "Bookings, by id",
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "type": "array",
                   "items": {
@@ -709,7 +709,7 @@
           "400": {
             "description": "cabinId is not a number",
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
                 }
@@ -748,7 +748,7 @@
               }
             },
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BookingResponse"
                 }
@@ -758,7 +758,7 @@
           "400": {
             "description": "Invalid booking, with field-level detail, or checkOut not after checkIn",
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
                 },
@@ -778,7 +778,117 @@
           "404": {
             "description": "No cabin with this cabinId",
             "content": {
-              "*/*": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "timestamp": "2026-12-17T12:00:00Z",
+                  "status": 404,
+                  "error": "Not Found",
+                  "message": "Cabin 99 not found",
+                  "fields": {}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cabins/{cabinId}/availability": {
+      "get": {
+        "tags": [
+          "Guest bookings"
+        ],
+        "summary": "Check availability and get a price quote (books nothing)",
+        "description": "Answers \"can I book this, and what will it cost?\" with one safe, repeatable GET, using the same rules\nand pricing as the booking itself. Unavailable stays are still 200 with available=false and the\nreasons, because the question was answered. The result is a snapshot, not a hold.",
+        "operationId": "availability",
+        "parameters": [
+          {
+            "name": "cabinId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "checkIn",
+            "in": "query",
+            "description": "First night",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "description": "First night",
+              "example": "2027-01-08"
+            },
+            "example": "2027-01-08"
+          },
+          {
+            "name": "checkOut",
+            "in": "query",
+            "description": "Departure day, after checkIn",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "description": "Departure day, after checkIn",
+              "example": "2027-01-11"
+            },
+            "example": "2027-01-11"
+          },
+          {
+            "name": "guests",
+            "in": "query",
+            "description": "Optional; if given, the cabin's capacity is checked too",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "description": "Optional; if given, the cabin's capacity is checked too",
+              "example": 3,
+              "minimum": 1
+            },
+            "example": 3
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer, available or not",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AvailabilityResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing or invalid dates or guests, with field-level detail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "timestamp": "2026-12-17T12:00:00Z",
+                  "status": 400,
+                  "error": "Bad Request",
+                  "message": "Invalid request",
+                  "fields": {
+                    "checkOut": "must be after checkIn",
+                    "guests": "must be greater than or equal to 1"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No cabin with this id",
+            "content": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
                 },
@@ -818,7 +928,7 @@
           "200": {
             "description": "The booking's events, oldest first",
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "type": "array",
                   "items": {
@@ -831,7 +941,7 @@
           "400": {
             "description": "The id is not a number",
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
                 }
@@ -841,7 +951,7 @@
           "404": {
             "description": "No booking has ever had this id",
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
                 },
@@ -1108,6 +1218,75 @@
           },
           "rate": {
             "type": "number"
+          }
+        }
+      },
+      "AvailabilityResponse": {
+        "type": "object",
+        "description": "Availability and price quote for a stay. A snapshot, not a hold.",
+        "properties": {
+          "cabinId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cabinName": {
+            "type": "string"
+          },
+          "sleeps": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Maximum guests the cabin sleeps"
+          },
+          "checkIn": {
+            "type": "string",
+            "format": "date"
+          },
+          "checkOut": {
+            "type": "string",
+            "format": "date"
+          },
+          "guests": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "available": {
+            "type": "boolean",
+            "description": "true if a booking for exactly this request would succeed now"
+          },
+          "reasons": {
+            "type": "array",
+            "description": "Why not, if available is false",
+            "items": {
+              "type": "string",
+              "enum": [
+                "DATES_TAKEN",
+                "OVER_CAPACITY"
+              ]
+            }
+          },
+          "unavailableNights": {
+            "type": "array",
+            "description": "Nights in the requested range that are already booked",
+            "items": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          "nights": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "priceBreakdown": {
+            "type": "array",
+            "description": "Price of each night, from the same pricing the booking uses",
+            "items": {
+              "$ref": "#/components/schemas/NightlyRateResponse"
+            }
+          },
+          "totalPrice": {
+            "type": "number",
+            "description": "What the booking would cost if made now",
+            "example": 2700.0
           }
         }
       },
