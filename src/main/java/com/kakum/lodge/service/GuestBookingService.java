@@ -22,6 +22,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.Optional;
@@ -87,9 +88,10 @@ public class GuestBookingService {
             Quote quote = pricing.quote(cabin, request.checkIn(), request.checkOut());
             Booking saved = bookings.save(new Booking(null, cabinId, request.checkIn(), request.checkOut(),
                     request.guests(), request.guestName(), request.phone()));
-            history.record(BookingEventType.CREATED, BookingSource.GUEST_APP, saved, quote.total());
-            IdempotencyRecord record = idempotency.saveIfAbsent(new IdempotencyRecord(
-                    idempotencyKey, fingerprint, saved, cabin.getName(), quote, clock.instant()));
+            Instant bookedAt = clock.instant(); // one moment: the response's bookedAt equals the history event's time
+            history.record(BookingEventType.CREATED, BookingSource.GUEST_APP, saved, quote.total(), bookedAt);
+            IdempotencyRecord record = idempotency.insert(new IdempotencyRecord(
+                    idempotencyKey, fingerprint, saved, cabin.getName(), quote, bookedAt));
             return new BookingOutcome(toResponse(record), false);
         } finally {
             bookingLock.unlock();

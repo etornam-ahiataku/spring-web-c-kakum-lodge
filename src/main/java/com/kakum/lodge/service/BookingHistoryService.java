@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 
 /** Records and reads the append-only history that lets a disputed stay be reconstructed. */
@@ -29,7 +30,13 @@ public class BookingHistoryService {
     }
 
     public BookingEvent record(BookingEventType type, BookingSource source, Booking snapshot, BigDecimal totalPrice) {
-        return history.append(type, source, clock.instant(), snapshot, totalPrice);
+        return record(type, source, snapshot, totalPrice, clock.instant());
+    }
+
+    /** Records with a caller-supplied time, so one change has one timestamp everywhere it is stored. */
+    public BookingEvent record(BookingEventType type, BookingSource source, Booking snapshot, BigDecimal totalPrice,
+                               Instant at) {
+        return history.append(type, source, at, snapshot, totalPrice);
     }
 
     /**

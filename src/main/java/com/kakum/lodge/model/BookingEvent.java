@@ -10,6 +10,4 @@ import java.time.Instant;
  */
 public record BookingEvent(long sequence, BookingEventType type, BookingSource source,
                            Instant occurredAt, Booking snapshot, BigDecimal totalPrice) {
-
-    public Long bookingId() { return snapshot.getId(); }
 }
