@@ -44,13 +44,19 @@ The API description is at `http://localhost:8080/swagger-ui.html`.
 | POST | `/api/cabins/{cabinId}/bookings` | A guest books a cabin. Requires an `Idempotency-Key` header; a retry with the same key returns the original booking and never creates a second one. 201 / 400 / 404 / 409 |
 | GET | `/api/bookings/{id}/history` | Every change to a booking (created, updated, cancelled), kept even after it is cancelled |
 
-The ten endpoints above behave exactly as before.
+The ten endpoints above keep their paths, status codes and success bodies, and the 14 shipped
+tests are unchanged and green. **One deliberate difference:** a 400 for unreadable JSON or a
+non-numeric id used to return Spring's default error body. It now returns the API's shared
+`ApiError` shape (`timestamp, status, error, message, fields`). The status is still 400, and
+`ExistingEndpointsCharacterizationTest` pins that. See DESIGN.md §11.
 
-```bash
-curl -i -X POST http://localhost:8080/api/cabins/2/bookings \
-  -H "Content-Type: application/json" \
-  -H "Idempotency-Key: $(uuidgen)" \
-  -d '{"checkIn":"2027-01-08","checkOut":"2027-01-11","guests":3,"guestName":"Nana Asante","phone":"0277001122"}'
+Try a guest booking from PowerShell (send the same command twice with the same key to see the replay):
+
+```powershell
+$key = [guid]::NewGuid().ToString()
+$body = '{"checkIn":"2027-01-08","checkOut":"2027-01-11","guests":3,"guestName":"Nana Asante","phone":"0277001122"}'
+Invoke-WebRequest -Method Post -Uri http://localhost:8080/api/cabins/2/bookings `
+  -Headers @{ "Idempotency-Key" = $key } -ContentType "application/json" -Body $body
 ```
 
 ## Documents

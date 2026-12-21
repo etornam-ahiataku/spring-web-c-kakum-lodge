@@ -173,10 +173,14 @@ Further decisions inside that choice:
 * **A replay returns the original 201, not a 200.** The client sees the response it should
   have seen the first time, so it has one success path whether or not it retried. The
   `Idempotent-Replayed` header tells logs and support whether a request was a replay.
-* **A key reused with a different body returns 409.** The IETF draft suggests 422. I chose
-  409 because the request clashes with state on the server (the key is already tied to a
-  different booking), and this API's error vocabulary is 400/404/409. Either choice is
-  defensible. The important part is that it **never** silently creates a second booking.
+* **A key reused with a different body returns 409.** The IETF `Idempotency-Key` draft
+  suggests 422 here (and 409 for a concurrent retry). I chose 409 because the body is not
+  the problem: the *same* body with a fresh key would succeed. What fails is the pairing
+  with state the server already holds (this key is bound to a different booking). That
+  matches RFC 9110's definition of 409: a conflict with the current state of the target
+  resource, which the client can resolve (here, by generating a new key). 422 means "this
+  content is semantically wrong on its own", which it is not. Either way the important
+  property holds: it **never** silently creates a second booking.
 * **Failed attempts are not remembered.** A 400/404/409 created nothing, so there is nothing
   to protect. Re-checking a retry gives the guest the *current* truth (for example, the dates
   became free after a cancellation).
@@ -228,11 +232,15 @@ and a dispute ("I was charged X") can be checked against the history.
 * **Additive changes only** to shared code: new repository methods (`existsById`,
   `findOverlapping`), a new `BadRequestException` constructor (the old one behaves the same),
   and history recording added *after* the existing logic in `BookingService` (same responses).
-* **Characterization tests were written before the error-handler change**
-  (`ExistingEndpointsCharacterizationTest`). They pin that malformed JSON and non-numeric ids
-  are still **400**, and that the front desk can still book overlapping dates as before. The
-  only visible difference is that those 400 bodies now use the shared `ApiError` shape
-  instead of Spring's default error body.
+* **Characterization tests** (`ExistingEndpointsCharacterizationTest`) pin that malformed JSON
+  and non-numeric ids are still **400**, and that the front desk can still book overlapping
+  dates as before. The first three cases were run against the *unchanged* handler and passed
+  before the handler was edited. They were committed together with the handler change
+  (`08dcede`), though, so git history alone does not show that order. Committing the tests
+  separately first would have made it visible.
+* **One deliberate, visible difference:** those 400 bodies now use the shared `ApiError` shape
+  instead of Spring's default error body. Same status code, consistent shape across the
+  whole API. The README states this too.
 * The **14 shipped tests are unchanged and green** after every commit.
 
 ## 12. Request trace (for the live review)
