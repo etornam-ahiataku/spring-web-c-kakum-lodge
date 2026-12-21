@@ -41,6 +41,7 @@ starting on the 11th **do not overlap** (same-day turnover is allowed).
 |---|---|---|---|---|
 | `POST` | `/api/cabins/{cabinId}/bookings` | Guest books a cabin (retry-safe) | **201 Created** + `Location: /api/bookings/{id}` (a retry gets the same 201) | **400** invalid body / missing or malformed `Idempotency-Key` / more guests than the cabin sleeps · **404** cabin not found · **409** dates overlap an existing booking, or the key was reused with a different body |
 | `GET` | `/api/cabins/{cabinId}/bookings` | List the cabin's bookings (guest and front desk) | **200 OK** + list, by id, in the `GET /api/bookings/{id}` shape | **404** cabin not found |
+| `GET` | `/api/cabins/{cabinId}/availability?checkIn&checkOut&guests` | *(improvement, §13)* Can this stay be booked, which nights are taken, what it costs. Books nothing | **200 OK**, also when unavailable (`available: false` + `reasons`) | **400** missing or invalid dates or guests · **404** cabin not found |
 | `GET` | `/api/bookings/{bookingId}/history` | Reconstruct a stay, even after it was changed or cancelled | **200 OK** + list of events, oldest first | **404** no booking has ever had this id |
 | *all 10 existing endpoints* | *unchanged* | *unchanged* | *unchanged* | *unchanged* |
 
