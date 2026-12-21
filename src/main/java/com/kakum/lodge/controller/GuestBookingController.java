@@ -1,5 +1,6 @@
 package com.kakum.lodge.controller;
 
+import com.kakum.lodge.dto.BookingResponse;
 import com.kakum.lodge.dto.GuestBookingRequest;
 import com.kakum.lodge.dto.GuestBookingResponse;
 import com.kakum.lodge.service.BookingOutcome;
@@ -17,6 +18,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -26,13 +28,14 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.net.URI;
+import java.util.List;
 
 import static com.kakum.lodge.service.GuestBookingService.IDEMPOTENCY_HEADER;
 
 /** HTTP only: read the request, call the service, shape the 201. No business rules here. */
 @RestController
 @RequestMapping("/api/cabins/{cabinId}/bookings")
-@Tag(name = "Guest bookings", description = "Retry-safe booking of a cabin by a guest's app")
+@Tag(name = "Guest bookings", description = "A cabin's bookings: retry-safe creation by a guest's app, and listing")
 public class GuestBookingController {
 
     public static final String REPLAYED_HEADER = "Idempotent-Replayed";
@@ -40,6 +43,21 @@ public class GuestBookingController {
     private final GuestBookingService service;
 
     public GuestBookingController(GuestBookingService service) { this.service = service; }
+
+    @GetMapping
+    @Operation(summary = "List the bookings of a cabin",
+            description = "All bookings of this cabin, guest and front desk, in the same representation as "
+                    + "GET /api/bookings/{id} (the Location of a created booking). Includes guest contact details: "
+                    + "a front-desk read that needs authentication before production.")
+    @ApiResponse(responseCode = "200", description = "The cabin's bookings, by id")
+    @ApiResponse(responseCode = "400", description = "The cabin id is not a number",
+            content = @Content(schema = @Schema(implementation = ApiError.class)))
+    @ApiResponse(responseCode = "404", description = "No cabin with this id",
+            content = @Content(schema = @Schema(implementation = ApiError.class),
+                    examples = @ExampleObject(value = ApiErrorExamples.CABIN_NOT_FOUND)))
+    public List<BookingResponse> list(@PathVariable Long cabinId) {
+        return service.bookingsOf(cabinId);
+    }
 
     @PostMapping
     @Operation(summary = "Book a cabin (safe to retry)",

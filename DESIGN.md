@@ -27,7 +27,7 @@ a guest can never book dates the front desk already sold.
 |---|---|---|
 | **Cabin** (existing) | A rentable cabin with a capacity (`sleeps`) and a `nightlyRate` | `/api/cabins/{cabinId}` |
 | **Booking** (existing) | One stay: a cabin, a date range, a guest | `/api/bookings/{bookingId}` |
-| **Guest booking** (new, a way of creating a Booking) | The guest-facing *create* of a booking for a cabin: retry-safe, checks for conflicts, priced | `POST /api/cabins/{cabinId}/bookings` |
+| **A cabin's bookings** (new collection) | The bookings of one cabin. Guests create into it (retry-safe, conflict-checked, priced). Reading it lists the same Booking resources that live at `/api/bookings/{id}` | `/api/cabins/{cabinId}/bookings` |
 | **Booking history** (new) | Append-only list of events (`CREATED`, `UPDATED`, `CANCELLED`) for one booking. It is never edited or deleted | `/api/bookings/{bookingId}/history` |
 | **Idempotency record** (internal, not exposed) | Remembers the result of the first successful request for each `Idempotency-Key` | server side only |
 
@@ -40,6 +40,7 @@ starting on the 11th **do not overlap** (same-day turnover is allowed).
 | Verb | URI | Purpose | Success | Errors |
 |---|---|---|---|---|
 | `POST` | `/api/cabins/{cabinId}/bookings` | Guest books a cabin (retry-safe) | **201 Created** + `Location: /api/bookings/{id}` (a retry gets the same 201) | **400** invalid body / missing or malformed `Idempotency-Key` / more guests than the cabin sleeps · **404** cabin not found · **409** dates overlap an existing booking, or the key was reused with a different body |
+| `GET` | `/api/cabins/{cabinId}/bookings` | List the cabin's bookings (guest and front desk) | **200 OK** + list, by id, in the `GET /api/bookings/{id}` shape | **404** cabin not found |
 | `GET` | `/api/bookings/{bookingId}/history` | Reconstruct a stay, even after it was changed or cancelled | **200 OK** + list of events, oldest first | **404** no booking has ever had this id |
 | *all 10 existing endpoints* | *unchanged* | *unchanged* | *unchanged* | *unchanged* |
 
@@ -201,7 +202,8 @@ Further decisions inside that choice:
 | Retry with the same key | **201** (replay) | 200 | Replays the original response exactly (see §8). |
 | Dates overlap | **409** | 400, 422 | The request is valid. It clashes with the *current state* (another booking). It may succeed later if that booking is cancelled. |
 | More guests than the cabin sleeps | **400** on `fields.guests` | 409, 422 | The request is wrong for this cabin regardless of anyone else's bookings. Reporting it on the field lets the app highlight it. |
-| Unknown cabin in the path | **404** | 400 | The resource named by the URI does not exist. |
+| Unknown cabin in the path | **404** | 400 | The resource named by the URI does not exist. The same applies to `GET /api/cabins/99/bookings`, while the existing `GET /api/bookings?cabinId=99` keeps returning `[]`: a query parameter filters a collection that does exist. |
+| Why the collection is readable at all | `GET` on the URI you `POST` to | POST-only | In REST, a collection you can create into should be readable. The created item's canonical URI stays `/api/bookings/{id}`, so the front desk's endpoints keep working on guest bookings. |
 | Missing or malformed key, malformed JSON, `checkOut ≤ checkIn` | **400** with `fields` | — | Resending it unchanged can never succeed. |
 | History of a booking from before history existed | **200 `[]`** | 404 | The booking exists. It simply has no recorded events, so a 404 would be misleading. |
 

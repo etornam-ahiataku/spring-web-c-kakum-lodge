@@ -17,12 +17,12 @@
       "description": "Append-only record of every change to a booking"
     },
     {
-      "name": "Cabins",
-      "description": "Front desk: manage cabins"
+      "name": "Guest bookings",
+      "description": "A cabin's bookings: retry-safe creation by a guest's app, and listing"
     },
     {
-      "name": "Guest bookings",
-      "description": "Retry-safe booking of a cabin by a guest's app"
+      "name": "Cabins",
+      "description": "Front desk: manage cabins"
     },
     {
       "name": "Bookings (front desk)",
@@ -486,6 +486,67 @@
       }
     },
     "/api/cabins/{cabinId}/bookings": {
+      "get": {
+        "tags": [
+          "Guest bookings"
+        ],
+        "summary": "List the bookings of a cabin",
+        "description": "All bookings of this cabin, guest and front desk, in the same representation as GET /api/bookings/{id} (the Location of a created booking). Includes guest contact details: a front-desk read that needs authentication before production.",
+        "operationId": "list_1",
+        "parameters": [
+          {
+            "name": "cabinId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The cabin's bookings, by id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BookingResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The cabin id is not a number",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No cabin with this id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "timestamp": "2026-12-17T12:00:00Z",
+                  "status": 404,
+                  "error": "Not Found",
+                  "message": "Cabin 99 not found",
+                  "fields": {}
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "tags": [
           "Guest bookings"
@@ -680,7 +741,7 @@
           "Bookings (front desk)"
         ],
         "summary": "List bookings, optionally for one cabin",
-        "operationId": "list_1",
+        "operationId": "list_2",
         "parameters": [
           {
             "name": "cabinId",

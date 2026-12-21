@@ -41,6 +41,7 @@ The API description is at `http://localhost:8080/swagger-ui.html`.
 
 | Method | Path | What it does |
 | --- | --- | --- |
+| GET | `/api/cabins/{cabinId}/bookings` | The cabin's bookings (guest and front desk). 200 / 404 |
 | POST | `/api/cabins/{cabinId}/bookings` | A guest books a cabin. Requires an `Idempotency-Key` header; a retry with the same key returns the original booking and never creates a second one. 201 / 400 / 404 / 409 |
 | GET | `/api/bookings/{id}/history` | Every change to a booking (created, updated, cancelled), kept even after it is cancelled |
 

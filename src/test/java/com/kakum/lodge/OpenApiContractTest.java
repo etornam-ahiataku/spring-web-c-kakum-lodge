@@ -65,6 +65,11 @@ class OpenApiContractTest {
     }
 
     @Test
+    void theBookingCollectionIsReadable() {
+        assertThat(responses("/api/cabins/{cabinId}/bookings", "get")).containsOnlyKeys("200", "400", "404");
+    }
+
+    @Test
     void historyDocuments404() {
         assertThat(responses("/api/bookings/{id}/history", "get")).containsKeys("200", "404");
     }

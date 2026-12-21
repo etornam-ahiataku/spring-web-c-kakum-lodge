@@ -1,5 +1,6 @@
 package com.kakum.lodge.service;
 
+import com.kakum.lodge.dto.BookingResponse;
 import com.kakum.lodge.dto.GuestBookingRequest;
 import com.kakum.lodge.dto.GuestBookingResponse;
 import com.kakum.lodge.dto.NightlyRateResponse;
@@ -24,6 +25,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.locks.ReentrantLock;
@@ -96,6 +98,18 @@ public class GuestBookingService {
         } finally {
             bookingLock.unlock();
         }
+    }
+
+    /**
+     * The bookings of one cabin (guest and front desk), oldest first, in the same representation as
+     * GET /api/bookings/{id}. Unlike GET /api/bookings?cabinId=, an unknown cabin is a 404 because the
+     * cabin is part of the resource's URI.
+     */
+    public List<BookingResponse> bookingsOf(Long cabinId) {
+        if (!cabins.existsById(cabinId)) {
+            throw new NotFoundException("Cabin " + cabinId + " not found");
+        }
+        return bookings.findByCabinId(cabinId).stream().map(BookingService::toResponse).toList();
     }
 
     private void checkRequest(Cabin cabin, GuestBookingRequest r) {
