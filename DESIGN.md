@@ -267,7 +267,8 @@ the app retries it, and in its history. Only new bookings get the new rates.
    `CabinRepository.findById(2)` returns Riverside (else 404) → `checkRequest`: guests ≤ 4 (else 400),
    `BookingRepository.findOverlapping(2, 2027-01-08, 2027-01-11)` returns *empty* (else 409) →
    `FlatRatePricing.quote` gives 3 × 900.00 = 2700.00 → `BookingRepository.save` creates booking **3** →
-   `BookingHistoryService.record(CREATED, GUEST_APP, booking 3, 2700.00)` → `IdempotencyRepository.saveIfAbsent(K → booking 3, quote)`
+   take **one** `bookedAt = clock.instant()` → `BookingHistoryService.record(CREATED, GUEST_APP, booking 3, 2700.00, bookedAt)` →
+   `IdempotencyRepository.insert(K → booking 3, quote, bookedAt)` (throws if K were somehow already stored: the lock makes that impossible)
    → **release the lock** → `BookingOutcome(response, replayed=false)`.
 4. The controller builds `Location: /api/bookings/3` and returns **201** with `Idempotent-Replayed: false`.
 5. Any exception on the way goes to `GlobalExceptionHandler`, which returns an `ApiError`.
