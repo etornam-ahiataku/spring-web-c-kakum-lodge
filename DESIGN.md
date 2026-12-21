@@ -41,6 +41,7 @@ starting on the 11th **do not overlap** (same-day turnover is allowed).
 |---|---|---|---|---|
 | `POST` | `/api/cabins/{cabinId}/bookings` | Guest books a cabin (retry-safe) | **201 Created** + `Location: /api/bookings/{id}` (a retry gets the same 201) | **400** invalid body / missing or malformed `Idempotency-Key` / more guests than the cabin sleeps · **404** cabin not found · **409** dates overlap an existing booking, or the key was reused with a different body |
 | `GET` | `/api/cabins/{cabinId}/bookings` | List the cabin's bookings (guest and front desk) | **200 OK** + list, by id, in the `GET /api/bookings/{id}` shape | **404** cabin not found |
+| `GET` | `/api/cabins/{cabinId}/availability?checkIn&checkOut&guests` | *(improvement, §13)* Can this stay be booked, which nights are taken, what it costs. Books nothing | **200 OK**, also when unavailable (`available: false` + `reasons`) | **400** missing or invalid dates or guests · **404** cabin not found |
 | `GET` | `/api/bookings/{bookingId}/history` | Reconstruct a stay, even after it was changed or cancelled | **200 OK** + list of events, oldest first | **404** no booking has ever had this id |
 | *all 10 existing endpoints* | *unchanged* | *unchanged* | *unchanged* | *unchanged* |
 
@@ -287,11 +288,50 @@ idempotency `{K → booking 3}`. The client gets 201, `id: 3`, `Idempotent-Repla
 `BookingRepository.save` → (new) `history.record(CREATED, FRONT_DESK)` → 201. There is still
 no overlap check and no key, as before.
 
+## 13. One improvement beyond the brief: availability and price quote
+
+`GET /api/cabins/{cabinId}/availability?checkIn=…&checkOut=…&guests=…` → **200**
+
+```json
+{ "cabinId": 2, "cabinName": "Riverside", "sleeps": 4, "checkIn": "2027-01-08", "checkOut": "2027-01-12",
+  "guests": 3, "available": false, "reasons": ["DATES_TAKEN"],
+  "unavailableNights": ["2027-01-09", "2027-01-10"], "nights": 4,
+  "priceBreakdown": [ … ], "totalPrice": 3600.00 }
+```
+
+Errors: **400** (missing or invalid dates or guests, with `fields`) and **404** (unknown cabin).
+
+**Why it matters for this business and its clients:**
+
+* **Fewer failed bookings on a bad connection.** Today the guest's app only learns that dates
+  are taken by attempting a booking and getting a 409. On a slow, unreliable connection every
+  failed attempt costs time and a retry. A cheap, safe GET lets the app grey out taken nights
+  and the over-capacity option **before** the guest commits.
+* **It says exactly which nights are taken**, so the app can suggest moving the stay by a day
+  instead of just saying "unavailable". That turns a lost sale into a booking.
+* **The guest sees the price before booking, and it is the price charged.** The quote uses
+  the same `PricingPolicy` and the same rules as `book()` (they share `takenNights` and
+  `exceedsCapacity`), and a test asserts quote = charge. This is the piece seasonal pricing
+  needs most: once rates differ by date, guests and the front desk need to see a stay's
+  price per night before committing. With this endpoint that already works with no extra
+  change.
+* **Safe to retry by nature.** It is a GET: no side effects, no key needed, and it repeats freely.
+* **Privacy.** It reveals only taken *nights*, never who booked them (a test checks this).
+
+**Status code choices:** an unavailable stay is **200 with `available: false`**, not 409. The
+question "can I book this?" was answered successfully, and 409 is for a *change* that
+clashes with state, which a read does not make. Unknown cabin is 404, bad input is 400, as
+everywhere else.
+
+**Known limit:** the answer is a snapshot, not a hold. Another guest can book the nights
+between the check and the booking. The booking itself is still protected by the overlap
+check (409), so this can never cause a double booking.
+
 ---
 
 # Tests and what they do not cover
 
-`mvn test` runs **70 tests**, all green:
+`mvn test` runs **82 tests**, all green:
 
 | Class | Tests | Covers |
 |---|---|---|
@@ -300,7 +340,8 @@ no overlap check and no key, as before.
 | `GuestBookingApiTest` | 22 | Happy path; every 400 (missing/malformed key, validation, dates, past date, capacity, malformed JSON, bad cabin id); 404; 409 (overlap with guest or front desk booking, key reuse with a different body or cabin); **retry returns the same booking and creates no duplicate**; a new key for the same dates is still refused; a failed attempt is re-checked; a replay after cancellation does not recreate the booking; same-day turnover allowed; the collection posted to is readable (404 for an unknown cabin) |
 | `GuestBookingConcurrencyTest` | 2 | 16 simultaneous retries with one key → exactly one booking; 16 different keys for the same nights → exactly one booking, 15 × 409 |
 | `BookingHistoryApiTest` | 5 | Create → update → cancel all kept after the booking is gone; guest booking records source and price; the response's `bookedAt` equals the history event's time; empty history; 404 |
-| `OpenApiContractTest` | 7 | The spec documents the real codes (201/400/404/409, 204), the readable collection, the required key header, response headers, the `ApiError` schema, and `application/json` for every body |
+| `AvailabilityApiTest` (improvement) | 11 | Free dates priced; taken nights listed exactly; over capacity; turnover; **quote equals the price charged**; available means the booking succeeds and unavailable means it is refused; creates nothing and leaks no guest details; 404; 400s |
+| `OpenApiContractTest` | 8 | The spec documents the real codes (201/400/404/409, 204), the readable collection, availability's query parameters, the required key header, response headers, the `ApiError` schema, and `application/json` for every body |
 | `SeasonalPricingReadinessTest` | 2 | Adding one `PricingPolicy` bean is all seasonal pricing needs; a rate change never alters an existing booking or its replay (§10) |
 | `FlatRatePricingTest`, `BookingRepositoryOverlapTest`, `IdempotencyRepositoryTest` | 13 | Night-by-night pricing; overlap edge cases on the half-open range; a duplicate key insert fails loudly |
 

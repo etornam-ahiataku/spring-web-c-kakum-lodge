@@ -44,7 +44,9 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiError> invalid(MethodArgumentNotValidException ex) {
         Map<String, String> fields = new LinkedHashMap<>();
-        ex.getBindingResult().getFieldErrors().forEach(f -> fields.put(f.getField(), f.getDefaultMessage()));
+        // Binding failures (e.g. ?checkIn=tomorrow) only arise for query/form parameters, never for JSON bodies.
+        ex.getBindingResult().getFieldErrors().forEach(f -> fields.put(f.getField(),
+                f.isBindingFailure() ? "has an invalid value" : f.getDefaultMessage()));
         return build(HttpStatus.BAD_REQUEST, "Invalid request", fields);
     }
 

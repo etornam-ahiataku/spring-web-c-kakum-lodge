@@ -70,6 +70,13 @@ class OpenApiContractTest {
     }
 
     @Test
+    void availabilityDocumentsItsQueryParametersAndErrors() {
+        assertThat(responses("/api/cabins/{cabinId}/availability", "get")).containsOnlyKeys("200", "400", "404");
+        List<String> params = spec.read("$.paths['/api/cabins/{cabinId}/availability'].get.parameters[*].name");
+        assertThat(params).contains("cabinId", "checkIn", "checkOut", "guests");
+    }
+
+    @Test
     void historyDocuments404() {
         assertThat(responses("/api/bookings/{id}/history", "get")).containsKeys("200", "404");
     }
