@@ -227,6 +227,12 @@ keep their price, because the quote is fixed at creation time in the idempotency
 the history event. A replay after a rate change still returns the price the guest agreed to,
 and a dispute ("I was charged X") can be checked against the history.
 
+**Evidence, not just a claim:** `SeasonalPricingReadinessTest` "deploys" seasonal pricing the
+way it would really happen: it adds one `@Primary` `PricingPolicy` bean and changes nothing
+else. A stay crossing into high season is then priced 900, 900, 1350, 1350 night by night
+through the unchanged endpoint. A booking made before the rates changed keeps its price when
+the app retries it, and in its history. Only new bookings get the new rates.
+
 ## 11. How the existing endpoints were protected
 
 * **A new controller, new DTOs, a new service.** The front desk's controller code and
@@ -284,17 +290,18 @@ no overlap check and no key, as before.
 
 # Tests and what they do not cover
 
-`mvn test` runs **61 tests**, all green:
+`mvn test` runs **70 tests**, all green:
 
 | Class | Tests | Covers |
 |---|---|---|
 | `BookingApiTest`, `CabinApiTest` (shipped, **unchanged**) | 14 | The existing contract |
 | `ExistingEndpointsCharacterizationTest` | 5 | Existing endpoints keep their status codes; the front desk can still overlap |
-| `GuestBookingApiTest` | 20 | Happy path; every 400 (missing/malformed key, validation, dates, past date, capacity, malformed JSON, bad cabin id); 404; 409 (overlap with guest or front desk booking, key reuse with a different body or cabin); **retry returns the same booking and creates no duplicate**; a new key for the same dates is still refused; a failed attempt is re-checked; a replay after cancellation does not recreate the booking; same-day turnover allowed |
+| `GuestBookingApiTest` | 22 | Happy path; every 400 (missing/malformed key, validation, dates, past date, capacity, malformed JSON, bad cabin id); 404; 409 (overlap with guest or front desk booking, key reuse with a different body or cabin); **retry returns the same booking and creates no duplicate**; a new key for the same dates is still refused; a failed attempt is re-checked; a replay after cancellation does not recreate the booking; same-day turnover allowed; the collection posted to is readable (404 for an unknown cabin) |
 | `GuestBookingConcurrencyTest` | 2 | 16 simultaneous retries with one key → exactly one booking; 16 different keys for the same nights → exactly one booking, 15 × 409 |
-| `BookingHistoryApiTest` | 4 | Create → update → cancel all kept after the booking is gone; guest booking records source and price; empty history; 404 |
-| `OpenApiContractTest` | 5 | The spec documents the real codes (201/400/404/409, 204), the required key header, response headers and the `ApiError` schema |
-| `FlatRatePricingTest`, `BookingRepositoryOverlapTest` | 11 | Night-by-night pricing; overlap edge cases on the half-open range |
+| `BookingHistoryApiTest` | 5 | Create → update → cancel all kept after the booking is gone; guest booking records source and price; the response's `bookedAt` equals the history event's time; empty history; 404 |
+| `OpenApiContractTest` | 7 | The spec documents the real codes (201/400/404/409, 204), the readable collection, the required key header, response headers, the `ApiError` schema, and `application/json` for every body |
+| `SeasonalPricingReadinessTest` | 2 | Adding one `PricingPolicy` bean is all seasonal pricing needs; a rate change never alters an existing booking or its replay (§10) |
+| `FlatRatePricingTest`, `BookingRepositoryOverlapTest`, `IdempotencyRepositoryTest` | 13 | Night-by-night pricing; overlap edge cases on the half-open range; a duplicate key insert fails loudly |
 
 **Evidence that the retry tests can fail:** I disabled the replay branch on purpose. Five
 tests went red, including the retry test, which got a 409 instead of a replay. I also
